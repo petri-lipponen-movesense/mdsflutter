@@ -39,6 +39,7 @@ class AppModel extends ChangeNotifier {
 
     try {
       Mds.startScan((name, address) {
+        debugPrint("Found device: $name ($address)");
         Device device = Device(name, address);
         if (!_deviceList.contains(device)) {
           _deviceList.add(device);

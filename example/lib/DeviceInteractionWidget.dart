@@ -18,20 +18,31 @@ class DeviceInteractionWidget extends StatefulWidget {
 
 class _DeviceInteractionWidgetState extends State<DeviceInteractionWidget> {
   late AppModel _appModel;
+  late DeviceModel _deviceModel;
 
   @override
   void initState() {
     super.initState();
     _appModel = Provider.of<AppModel>(context, listen: false);
-    _appModel.onDeviceMdsDisconnected((device) => Navigator.pop(context));
-  }
+    _deviceModel = DeviceModel(widget.device.name, widget.device.serial);
 
-  void _onAccelerometerButtonPressed(DeviceModel deviceModel) {
-    if (deviceModel.accelerometerSubscribed) {
-      deviceModel.unsubscribeFromAccelerometer();
-    } else {
-      deviceModel.subscribeToAccelerometer();
-    }
+    _appModel.onDeviceMdsDisconnected((device) {
+      if (device.serial == widget.device.serial) {
+        _deviceModel.onDeviceDisconnected();
+        // Only navigate away if auto flow is not running
+        if (!_deviceModel.autoFlowRunning) {
+          Navigator.pop(context);
+        }
+      }
+    });
+
+    _appModel.onDeviceMdsConnected((device) {
+      if (device.serial == widget.device.serial) {
+        _deviceModel.onDeviceReconnected();
+      }
+    });
+    // Fixed 125 ms connection interval, 0 slave latency and 10*100 ms supervision timeout
+    //_deviceModel.setBLEParams(100, 100, 0, 1000);
   }
 
   void _onHrButtonPressed(DeviceModel deviceModel) {
@@ -42,8 +53,17 @@ class _DeviceInteractionWidgetState extends State<DeviceInteractionWidget> {
     }
   }
 
+  void _onAutoFlowButtonPressed(DeviceModel deviceModel) {
+    if (deviceModel.autoFlowRunning) {
+      deviceModel.stopAutoFlow();
+    } else {
+      deviceModel.startAutoFlow();
+    }
+  }
+
   @override
   void dispose() {
+    _deviceModel.dispose();
     _appModel.disconnectFromDevice(widget.device);
     super.dispose();
   }
@@ -51,8 +71,8 @@ class _DeviceInteractionWidgetState extends State<DeviceInteractionWidget> {
   @override
   Widget build(BuildContext context) {
     Device device = widget.device;
-    return ChangeNotifierProvider(
-      create: (context) => DeviceModel(device.name, device.serial),
+    return ChangeNotifierProvider.value(
+      value: _deviceModel,
       child: Consumer<DeviceModel>(
         builder: (context, model, child) {
           return Scaffold(
@@ -62,28 +82,11 @@ class _DeviceInteractionWidgetState extends State<DeviceInteractionWidget> {
               body: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  _accelerometerItem(model),
+                  _autoFlowItem(model),
                   _hrItem(model),
-                  _ledItem(model),
-                  _temperatureItem(model)
                 ],
               ));
         },
-      ),
-    );
-  }
-
-  Widget _accelerometerItem(DeviceModel deviceModel) {
-    return Card(
-      child: ListTile(
-        title: Text("Accelerometer"),
-        subtitle: Text(deviceModel.accelerometerData),
-        trailing: ElevatedButton(
-          child: Text(deviceModel.accelerometerSubscribed
-              ? "Unsubscribe"
-              : "Subscribe"),
-          onPressed: () => _onAccelerometerButtonPressed(deviceModel),
-        ),
       ),
     );
   }
@@ -93,34 +96,55 @@ class _DeviceInteractionWidgetState extends State<DeviceInteractionWidget> {
       child: ListTile(
         title: Text("Heart rate"),
         subtitle: Text(deviceModel.hrData),
-        trailing: ElevatedButton(
-          child: Text(deviceModel.hrSubscribed ? "Unsubscribe" : "Subscribe"),
-          onPressed: () => _onHrButtonPressed(deviceModel),
-        ),
+        trailing: Text(""), //ElevatedButton(
+        //child: Text(deviceModel.hrSubscribed ? "Unsubscribe" : "Subscribe"),
+        //onPressed: () => _onHrButtonPressed(deviceModel),
+        //),
       ),
     );
   }
 
-  Widget _ledItem(DeviceModel deviceModel) {
+  Widget _autoFlowItem(DeviceModel deviceModel) {
     return Card(
-      child: ListTile(
-        title: Text("Led"),
-        trailing: Switch(
-          value: deviceModel.ledStatus,
-          onChanged: (b) => {deviceModel.switchLed()},
-        ),
-      ),
-    );
-  }
-
-  Widget _temperatureItem(DeviceModel deviceModel) {
-    return Card(
-      child: ListTile(
-        title: Text("Temperature"),
-        subtitle: Text(deviceModel.temperature),
-        trailing: ElevatedButton(
-          child: Text("Get"),
-          onPressed: () => deviceModel.getTemperature(),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "Automatic Flow",
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                ElevatedButton(
+                  child: Text(deviceModel.autoFlowRunning ? "Stop" : "Start"),
+                  onPressed: () => _onAutoFlowButtonPressed(deviceModel),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor:
+                        deviceModel.autoFlowRunning ? Colors.red : Colors.green,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 8),
+            Text("Status: ${deviceModel.autoFlowStatus}"),
+            if (deviceModel.autoFlowRunning)
+              Text("Cycle count: ${deviceModel.cycleCount}"),
+            if (deviceModel.remainingTime.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8.0),
+                child: Text(
+                  "Time remaining: ${deviceModel.remainingTime}",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blue,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

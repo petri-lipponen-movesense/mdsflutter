@@ -34,6 +34,7 @@ class _ScanWidgetState extends State<ScanWidget> {
       Permission.bluetooth,
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
+      Permission.storage,
     ].request();
     debugPrint("PermissionStatus: $statuses");
   }
